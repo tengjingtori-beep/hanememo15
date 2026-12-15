@@ -1,0 +1,49 @@
+workflows:
+  hanememo15-trollstore:
+    name: HaneMemo15 (TrollStore)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+    scripts:
+      - name: Unpack project zip if needed
+        script: |
+          if [ ! -d "HaneMemo15.xcodeproj" ]; then
+            unzip -o HaneMemo15.zip
+          fi
+          ls -la
+      - name: Build unsigned app
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -project HaneMemo15.xcodeproj \
+            -scheme HaneMemo15 \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$CM_BUILD_DIR/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package tipa and ipa
+        script: |
+          APP=$(find "$CM_BUILD_DIR/DerivedData/Build/Products" -name "HaneMemo15.app" -maxdepth 2 | head -1)
+          if [ -z "$APP" ]; then
+            echo ".app not found" >&2
+            exit 1
+          fi
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry HaneMemo15.tipa Payload
+          cp HaneMemo15.tipa HaneMemo15.ipa
+          ls -la HaneMemo15.tipa HaneMemo15.ipa
+    artifacts:
+      - HaneMemo15.tipa
+      - HaneMemo15.ipa
